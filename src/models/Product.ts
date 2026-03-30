@@ -1,5 +1,23 @@
 import { Schema, model, Document } from 'mongoose';
 
+export interface IOrderItem {
+    id: string;
+    name: string;
+    coast: number;
+    selectedSize?: string;
+    selectedColor?: string;
+}
+
+export interface IOrder {
+    items: IOrderItem[];
+    totalPrice: number;
+    customerName: string;
+    phone: string;
+    email: string;
+    telegram: string;
+    deliveryMethod: string;
+}
+
 export interface IProduct extends Document {
     id: string;
     name: string;
