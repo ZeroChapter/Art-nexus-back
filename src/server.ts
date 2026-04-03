@@ -4,7 +4,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import axios from 'axios'; 
 import { Product } from './models/Product.js';
-import type { IOrderItem, IOrder } from './models/Product.js';
+import { Carousel } from './models/Carousel.js';
 
 dotenv.config();
 
@@ -84,10 +84,29 @@ app.post('/api/orders', async (req: Request, res: Response) => {
 
 app.get('/api/goods', async (req: Request, res: Response) => {
     try {
-        const goods = await Product.find();
+        const goods = await Product.find().sort({ order: 1 });
         res.json(goods);
     } catch (error) {
         res.status(500).json({ message: 'Ошибка при получении товаров' });
+    }
+});
+
+app.patch('/api/goods/reorder', async (req: Request, res: Response) => {
+    try {
+        const { orderedIds } = req.body; // Массив ID в новом порядке: ["id1", "id2", ...]
+
+        // Используем bulkWrite для оптимизации, чтобы не делать 50 отдельных запросов
+        const ops = orderedIds.map((id: string, index: number) => ({
+            updateOne: {
+                filter: { id: id },
+                update: { $set: { order: index } }
+            }
+        }));
+
+        await Product.bulkWrite(ops);
+        res.json({ message: 'Порядок успешно обновлен' });
+    } catch (error) {
+        res.status(500).json({ message: 'Ошибка при сохранении порядка', error });
     }
 });
 
@@ -131,4 +150,33 @@ app.get('/api/health', (req: Request, res: Response) => {
 
 app.listen(PORT, () => {
     console.log(`🚀 Server started on http://localhost:${PORT}`);
+});
+
+// Получить все слайды
+app.get('/api/carousel', async (req, res) => {
+    try {
+        let data = await Carousel.findOne();
+        if (!data) {
+            // Если в базе еще ничего нет, создаем пустую запись
+            data = await Carousel.create({ slides: [] });
+        }
+        res.json(data.slides);
+    } catch (error) {
+        res.status(500).json({ message: 'Ошибка сервера' });
+    }
+});
+
+// Перезаписать весь массив (для сохранения порядка и состава)
+app.patch('/api/carousel', async (req, res) => {
+    try {
+        const { slides } = req.body; // Ожидаем массив [{id, url}, ...]
+        const updated = await Carousel.findOneAndUpdate(
+            {}, 
+            { $set: { slides } }, 
+            { new: true, upsert: true }
+        );
+        res.json(updated.slides);
+    } catch (error) {
+        res.status(500).json({ message: 'Ошибка при сохранении карусели' });
+    }
 });

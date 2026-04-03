@@ -54,7 +54,8 @@ const productSchema = new Schema({
         inStore: String,
         imageIndex: String
     }],
-    description: {type: String}
+    description: {type: String},
+    order: { type: Number, default: 0 }
 });
 
 export const Product = model<IProduct>('Product', productSchema);
