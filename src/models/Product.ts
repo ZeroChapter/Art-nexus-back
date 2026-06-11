@@ -1,61 +1,45 @@
 import { Schema, model, Document } from 'mongoose';
 
-export interface IOrderItem {
-    id: string;
+export interface IProductSize {
     name: string;
-    coast: number;
-    selectedSize?: string;
-    selectedColor?: string;
-}
-
-export interface IOrder {
-    items: IOrderItem[];
-    totalPrice: number;
-    customerName: string;
-    phone: string;
-    email: string;
-    telegram: string;
-    deliveryMethod: string;
+    stock: number;
 }
 
 export interface IProduct extends Document {
     id: string;
+    groupId: string;
+    sku: string;
     name: string;
-    coast: number;
-    image: string[][];
-    size: { name: string; inStore: string }[];
+    price: number;
+    colorName: string;
+    colorCode: string;
+    image: string[];
+    size: IProductSize[];
     isNew: boolean;
     compound: string[];
     care: string[];
-    colors: {
-        colorCode: string;
-        colorName: string;
-        inStore: string;
-        imageIndex: string;
-    }[];
     description: string[];
+    order: number;
 }
 
 const productSchema = new Schema({
     id: { type: String, required: true, unique: true },
+    groupId: { type: String, required: true, index: true },
+    sku: { type: String },
     name: { type: String, required: true },
-    coast: { type: Number, required: true },
-    image: [[String]],
+    price: { type: Number, required: true },
+    colorName: { type: String },
+    colorCode: { type: String },
+    image: [String],
     size: [{
         name: String,
-        inStore: String
+        stock: { type: Number, default: 0 },
     }],
     isNew: { type: Boolean, default: false },
     compound: [String],
     care: [String],
-    colors: [{
-        colorCode: String,
-        colorName: String,
-        inStore: String,
-        imageIndex: String
-    }],
-    description: {type: String},
-    order: { type: Number, default: 0 }
+    description: [String],
+    order: { type: Number, default: 0 },
 });
 
 export const Product = model<IProduct>('Product', productSchema);

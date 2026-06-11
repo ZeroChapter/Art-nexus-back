@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --loader ts-node/esm --watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.ts"
+    "start": "node dist/server.js",
+    "migrate": "node --loader ts-node/esm src/scripts/migrateColors.ts"
   },
   "keywords": [],
   "author": "",
