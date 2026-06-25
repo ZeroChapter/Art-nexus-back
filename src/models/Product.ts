@@ -18,11 +18,18 @@ export interface IOrder {
     deliveryMethod: string;
 }
 
+export interface ImageVariants {
+    thumb: string;
+    card: string;
+    full: string;
+}
+
 export interface IProduct extends Document {
     id: string;
     name: string;
     coast: number;
     image: string[][];
+    imageVariants?: ImageVariants[][];
     size: { name: string; inStore: string }[];
     isNew: boolean;
     compound: string[];
@@ -34,6 +41,7 @@ export interface IProduct extends Document {
         imageIndex: string;
     }[];
     description: string[];
+    order: number;
 }
 
 const productSchema = new Schema({
@@ -41,6 +49,11 @@ const productSchema = new Schema({
     name: { type: String, required: true },
     coast: { type: Number, required: true },
     image: [[String]],
+    imageVariants: [[{
+        thumb: String,
+        card: String,
+        full: String
+    }]],
     size: [{
         name: String,
         inStore: String
@@ -57,5 +70,7 @@ const productSchema = new Schema({
     description: {type: String},
     order: { type: Number, default: 0 }
 });
+
+productSchema.index({ order: 1 });
 
 export const Product = model<IProduct>('Product', productSchema);

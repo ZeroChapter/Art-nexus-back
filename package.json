@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --loader ts-node/esm --watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.ts"
+    "start": "node dist/server.js",
+    "migrate:images": "node --loader ts-node/esm src/scripts/migrateImageVariants.ts"
   },
   "keywords": [],
   "author": "",
@@ -14,15 +15,20 @@
   "type": "module",
   "dependencies": {
     "axios": "^1.14.0",
+    "compression": "^1.8.1",
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
-    "mongoose": "^9.3.1"
+    "mongoose": "^9.3.1",
+    "multer": "^2.2.0",
+    "sharp": "^0.35.2"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/mongoose": "^5.11.96",
+    "@types/multer": "^2.1.0",
     "@types/node": "^25.5.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
