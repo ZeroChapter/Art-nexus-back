@@ -40,21 +40,28 @@ export async function processAndStoreImage(buffer: Buffer): Promise<UploadResult
     const folder = path.join(UPLOAD_DIR, id);
     await fs.mkdir(folder, { recursive: true });
 
-    const result: Partial<UploadResult> = {};
+    const pipeline = sharp(buffer).rotate();
 
-    for (const variant of VARIANTS) {
-        const filename = `${variant.name}.webp`;
-        const filePath = path.join(folder, filename);
-        await sharp(buffer)
-            .rotate()
-            .resize({ width: variant.width, withoutEnlargement: true })
-            .webp({ quality: 82 })
-            .toFile(filePath);
+    const result: UploadResult = {
+        thumb: '',
+        card: '',
+        full: '',
+    };
 
-        result[variant.name] = buildPublicUrl(`${id}/${filename}`);
-    }
+    await Promise.all(
+        VARIANTS.map(async (variant) => {
+            const filename = `${variant.name}.webp`;
+            const filePath = path.join(folder, filename);
+            await pipeline
+                .clone()
+                .resize({ width: variant.width, withoutEnlargement: true })
+                .webp({ quality: 82 })
+                .toFile(filePath);
+            result[variant.name] = buildPublicUrl(`${id}/${filename}`);
+        }),
+    );
 
-    return result as UploadResult;
+    return result;
 }
 
 export function getUploadDir(): string {

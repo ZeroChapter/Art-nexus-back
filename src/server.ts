@@ -15,6 +15,7 @@ import {
 } from './services/productService.js';
 import { processAndStoreImage, getUploadDir, ensureUploadDir } from './services/uploadService.js';
 import { setPublicCache, setImmutableCache } from './middleware/cacheHeaders.js';
+import { requireAdmin } from './middleware/requireAdmin.js';
 import { getCached, setCached, CACHE_TTL_MS, invalidateCache } from './utils/memoryCache.js';
 
 dotenv.config();
@@ -22,6 +23,10 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/art-nexus';
+
+if (!process.env.ADMIN_API_KEY) {
+    console.warn('⚠️  ADMIN_API_KEY is not set — mutating API routes are disabled');
+}
 const CAROUSEL_CACHE_KEY = 'carousel:slides';
 
 const upload = multer({
@@ -116,7 +121,7 @@ app.get('/api/goods/list', setPublicCache(60), async (_req: Request, res: Respon
     }
 });
 
-app.get('/api/goods', async (_req: Request, res: Response) => {
+app.get('/api/goods', setPublicCache(60), async (_req: Request, res: Response) => {
     try {
         const goods = await getAllProductsFull();
         res.json(goods);
@@ -127,7 +132,7 @@ app.get('/api/goods', async (_req: Request, res: Response) => {
 
 app.get('/api/goods/:id', setPublicCache(60), async (req: Request, res: Response) => {
     try {
-        const id = String(req.params.id);
+        const id = decodeURIComponent(String(req.params.id));
         const data = await getProductById(id);
         if (!data) {
             return res.status(404).json({ message: 'Товар не найден' });
@@ -138,7 +143,7 @@ app.get('/api/goods/:id', setPublicCache(60), async (req: Request, res: Response
     }
 });
 
-app.patch('/api/goods/reorder', async (req: Request, res: Response) => {
+app.patch('/api/goods/reorder', requireAdmin, async (req: Request, res: Response) => {
     try {
         const { orderedIds } = req.body;
 
@@ -157,7 +162,7 @@ app.patch('/api/goods/reorder', async (req: Request, res: Response) => {
     }
 });
 
-app.post('/api/goods', async (req: Request, res: Response) => {
+app.post('/api/goods', requireAdmin, async (req: Request, res: Response) => {
     try {
         const newProduct = new Product(req.body);
         const savedProduct = await newProduct.save();
@@ -168,7 +173,7 @@ app.post('/api/goods', async (req: Request, res: Response) => {
     }
 });
 
-app.patch('/api/goods/:id', async (req: Request, res: Response) => {
+app.patch('/api/goods/:id', requireAdmin, async (req: Request, res: Response) => {
     try {
         const updatedProduct = await Product.findOneAndUpdate(
             { id: req.params.id },
@@ -183,7 +188,7 @@ app.patch('/api/goods/:id', async (req: Request, res: Response) => {
     }
 });
 
-app.delete('/api/goods/:id', async (req: Request, res: Response) => {
+app.delete('/api/goods/:id', requireAdmin, async (req: Request, res: Response) => {
     try {
         const deletedProduct = await Product.findOneAndDelete({ id: req.params.id });
         if (!deletedProduct) return res.status(404).json({ message: 'Товар не найден' });
@@ -194,7 +199,7 @@ app.delete('/api/goods/:id', async (req: Request, res: Response) => {
     }
 });
 
-app.post('/api/uploads', upload.single('file'), async (req: Request, res: Response) => {
+app.post('/api/uploads', requireAdmin, upload.single('file'), async (req: Request, res: Response) => {
     try {
         if (!req.file) {
             return res.status(400).json({ message: 'Файл не передан' });
@@ -227,7 +232,7 @@ app.get('/api/carousel', setPublicCache(60), async (_req, res) => {
     }
 });
 
-app.patch('/api/carousel', async (req, res) => {
+app.patch('/api/carousel', requireAdmin, async (req, res) => {
     try {
         const { slides } = req.body;
         const updated = await Carousel.findOneAndUpdate(

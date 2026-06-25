@@ -31,4 +31,4 @@ export function invalidateCache(prefix?: string): void {
     }
 }
 
-export const CACHE_TTL_MS = 60_000;
+export const CACHE_TTL_MS = Number(process.env.CACHE_TTL_MS) || 3_600_000;
