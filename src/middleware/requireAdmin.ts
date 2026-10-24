@@ -1,26 +1,31 @@
 import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
+function adminApiKey(): string {
+    return process.env.ADMIN_API_KEY?.trim() ?? '';
+}
+
+export function isAdminRequest(req: Request): boolean {
+    const expectedKey = adminApiKey();
+    if (!expectedKey) return false;
+
+    const auth = req.headers.authorization;
+    if (!auth?.startsWith('Bearer ')) return false;
+
+    const token = auth.slice(7);
+    const expected = Buffer.from(expectedKey);
+    const received = Buffer.from(token);
+
+    if (expected.length !== received.length) return false;
+    return crypto.timingSafeEqual(expected, received);
+}
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-    if (!ADMIN_API_KEY) {
+    if (!adminApiKey()) {
         return res.status(503).json({ message: 'Admin API is not configured' });
     }
 
-    const auth = req.headers.authorization;
-    if (!auth?.startsWith('Bearer ')) {
-        return res.status(401).json({ message: 'Unauthorized' });
-    }
-
-    const token = auth.slice(7);
-    const expected = Buffer.from(ADMIN_API_KEY);
-    const received = Buffer.from(token);
-
-    if (
-        expected.length !== received.length ||
-        !crypto.timingSafeEqual(expected, received)
-    ) {
+    if (!isAdminRequest(req)) {
         return res.status(401).json({ message: 'Unauthorized' });
     }
 

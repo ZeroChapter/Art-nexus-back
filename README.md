@@ -28,10 +28,13 @@ Server runs on `http://localhost:5000`.
 | `ADMIN_API_KEY` | **Yes (prod)** | Bearer token for mutating routes |
 | `TELEGRAM_BOT_TOKEN` | For orders | Telegram bot for new orders |
 | `TELEGRAM_CHAT_ID` | For orders | Chat to receive orders |
+| `TELEGRAM_PROXY_URL` | Recommended on blocked hosts | `socks5://` or `http://` proxy to reach Telegram |
+| `TELEGRAM_RETRY_INTERVAL_MS` | No | Retry queued orders (default `60000`) |
+| `TELEGRAM_TIMEOUT_MS` | No | Telegram HTTP timeout (default `20000`) |
 | `PORT` | No | Default `5000` |
 | `CACHE_TTL_MS` | No | Product cache TTL (default 1h) |
-| `UPLOAD_DIR` | No | Image storage path |
-| `API_PUBLIC_URL` | No | Public URL prefix for uploads |
+| `UPLOAD_DIR` | No | Image storage path. In Docker set `/app/uploads` and mount `./uploads:/app/uploads` so files survive rebuilds |
+| `API_PUBLIC_URL` | No | Public URL prefix for uploads. Production: `https://art-nexus.ru/uploads` |
 
 Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
@@ -41,7 +44,7 @@ Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString
 
 - `GET /api/goods`, `/api/goods/list`, `/api/goods/:id` — catalog
 - `GET /api/carousel` — homepage carousel
-- `POST /api/orders` — send order to Telegram
+- `POST /api/orders` — send order to Telegram (queues in MongoDB if Telegram is unreachable, retries until sent, then deletes)
 - `GET /api/health` — healthcheck
 
 ### Admin (requires `Authorization: Bearer <ADMIN_API_KEY>`)
@@ -49,7 +52,12 @@ Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString
 - `POST /api/goods`, `PATCH /api/goods/:id`, `DELETE /api/goods/:id`
 - `PATCH /api/goods/reorder`
 - `PATCH /api/carousel`
-- `POST /api/uploads`
+- `POST /api/uploads` — store a catalog image (`multipart` field `file`). Returns `{ id, thumb, card, full }`
+- `DELETE /api/uploads/:id` — delete that upload folder. `:id` is the uuid, or a URL containing `/uploads/<uuid>/`
+
+Save `full` in the product `image` array. External `https://` URLs stay in the same field.
+
+Files are written under `UPLOAD_DIR` (default `./uploads`, gitignored). On the server, mount that directory into the backend container and proxy `/uploads/` to it. Without the volume, a rebuild deletes the files.
 
 If `ADMIN_API_KEY` is not set, mutating routes return `503`.
 

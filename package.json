@@ -7,7 +7,8 @@
     "dev": "node --loader ts-node/esm --watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "migrate:images": "node --loader ts-node/esm src/scripts/migrateImageVariants.ts"
+    "migrate:images": "node --loader ts-node/esm src/scripts/migrateImageVariants.ts",
+    "migrate:split-colors": "node --loader ts-node/esm src/scripts/splitProductsByColor.ts"
   },
   "keywords": [],
   "author": "",
@@ -19,9 +20,11 @@
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
+    "https-proxy-agent": "^9.1.0",
     "mongoose": "^9.3.1",
     "multer": "^2.2.0",
-    "sharp": "^0.35.2"
+    "sharp": "^0.35.2",
+    "socks-proxy-agent": "^10.1.0"
   },
   "devDependencies": {
     "@types/compression": "^1.8.1",

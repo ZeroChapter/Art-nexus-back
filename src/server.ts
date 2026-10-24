@@ -1,9 +1,8 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import compression from 'compression';
-import dotenv from 'dotenv';
-import axios from 'axios';
 import multer from 'multer';
 import { Product } from './models/Product.js';
 import { Carousel } from './models/Carousel.js';
@@ -13,12 +12,24 @@ import {
     getProductById,
     invalidateProductCache,
 } from './services/productService.js';
-import { processAndStoreImage, getUploadDir, ensureUploadDir } from './services/uploadService.js';
+import {
+    processAndStoreImage,
+    deleteStoredImage,
+    getUploadDir,
+    ensureUploadDir,
+    UploadError,
+} from './services/uploadService.js';
+import { submitOrder, startPendingOrderRetryWorker } from './services/orderService.js';
+import { isTelegramProxyConfigured } from './services/telegramService.js';
 import { setPublicCache, setImmutableCache } from './middleware/cacheHeaders.js';
-import { requireAdmin } from './middleware/requireAdmin.js';
+import { isAdminRequest, requireAdmin } from './middleware/requireAdmin.js';
 import { getCached, setCached, CACHE_TTL_MS, invalidateCache } from './utils/memoryCache.js';
-
-dotenv.config();
+import { toDetailDto } from './utils/productDto.js';
+import {
+    createProductFromColors,
+    updateProductFromColors,
+    ProductWriteError,
+} from './services/splitProductColors.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -26,6 +37,14 @@ const MONGO_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/art-nexu
 
 if (!process.env.ADMIN_API_KEY) {
     console.warn('⚠️  ADMIN_API_KEY is not set — mutating API routes are disabled');
+}
+if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) {
+    console.warn('⚠️  TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set — POST /api/orders will fail');
+}
+if (isTelegramProxyConfigured()) {
+    console.log('🔌 Telegram proxy enabled (TELEGRAM_PROXY_URL)');
+} else {
+    console.warn('⚠️  TELEGRAM_PROXY_URL not set — Telegram may be unreachable from this host');
 }
 const CAROUSEL_CACHE_KEY = 'carousel:slides';
 
@@ -48,82 +67,64 @@ app.use(express.json({ limit: '2mb' }));
 ensureUploadDir().catch((err) => console.error('Upload dir init error:', err));
 app.use('/uploads', setImmutableCache(), express.static(getUploadDir()));
 
-const sendOrderToTelegram = async (orderData: any) => {
-    const { items, totalPrice, customerName, phone, email, telegram, deliveryMethod } = orderData;
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-
-    const clean = (text: any) => {
-        return String(text || '—')
-            .replace(/[_*`\[]/g, '\\$&');
-    };
-
-    const itemsList = items.map((item: any, index: number) => {
-        const color = item.selectedColor?.colorName || '—';
-        const size = item.selectedSize?.name || '—';
-        const name = item.name || 'Товар без названия';
-        const id = item.id || '—';
-        const price = item.price || 0;
-
-        return (
-            `${index + 1}. 📦 *${clean(name)}*\n` +
-            `Артикул: \`${clean(id)}\`\n` +
-            `Размер: ${clean(size)}\n` +
-            `Цвет: ${clean(color)}\n` +
-            `Цена: ${price} ₽`
-        );
-    }).join('\n\n');
-
-    const message =
-        `🚀 *НОВЫЙ ЗАКАЗ ART NEXUS*\n\n` +
-        `👤 *Клиент:* ${clean(customerName)}\n` +
-        `📞 *Телефон:* ${clean(phone)}\n` +
-        `📧 *Email:* ${clean(email)}\n` +
-        `✈️ *TG:* ${clean(telegram)}\n` +
-        `🚚 *Доставка:* ${clean(deliveryMethod)}\n\n` +
-        `🛒 *Товары:*\n${itemsList}\n\n` +
-        `💰 *ИТОГО:* ${totalPrice} ₽`;
-
-    try {
-        await axios.post(`https://api.telegram.org/bot${token}/sendMessage`, {
-            chat_id: chatId,
-            text: message,
-            parse_mode: 'Markdown',
-        });
-    } catch (error: any) {
-        if (error.response) {
-            console.error('Telegram API Error Data:', error.response.data);
-        }
-        throw error;
-    }
-};
-
 mongoose.connect(MONGO_URI)
-    .then(() => console.log('✅ MongoDB connected successfully'))
+    .then(() => {
+        console.log('✅ MongoDB connected successfully');
+        startPendingOrderRetryWorker();
+    })
     .catch((err) => console.error('❌ MongoDB connection error:', err));
 
 app.post('/api/orders', async (req: Request, res: Response) => {
     try {
-        await sendOrderToTelegram(req.body);
-        res.status(201).json({ message: 'Заказ успешно отправлен в Telegram' });
+        const result = await submitOrder(req.body);
+
+        if (result.status === 'sent') {
+            return res.status(201).json({ message: 'Заказ успешно отправлен в Telegram' });
+        }
+
+        return res.status(201).json({
+            message: 'Заказ принят и будет отправлен менеджеру при восстановлении связи',
+            queued: true,
+            id: result.id,
+        });
     } catch (error: any) {
         console.error('❌ Order Error:', error.message);
-        res.status(500).json({ message: 'Ошибка при отправке заказа' });
+
+        if (error.code === 'TELEGRAM_NOT_CONFIGURED') {
+            return res.status(503).json({
+                message: 'Сервис заказов временно недоступен: не настроен Telegram',
+            });
+        }
+
+        if (error.code === 'INVALID_ORDER') {
+            return res.status(400).json({ message: 'Некорректные данные заказа' });
+        }
+
+        res.status(500).json({
+            message: 'Ошибка при оформлении заказа',
+            detail: error.message,
+        });
     }
 });
 
-app.get('/api/goods/list', setPublicCache(60), async (_req: Request, res: Response) => {
+function includeHiddenProducts(req: Request): boolean {
+    const scope = req.query.scope;
+    const value = Array.isArray(scope) ? scope[0] : scope;
+    return value === 'admin' && isAdminRequest(req);
+}
+
+app.get('/api/goods/list', setPublicCache(60), async (req: Request, res: Response) => {
     try {
-        const goods = await getProductsList();
+        const goods = await getProductsList(includeHiddenProducts(req));
         res.json(goods);
     } catch (error) {
         res.status(500).json({ message: 'Ошибка при получении каталога' });
     }
 });
 
-app.get('/api/goods', setPublicCache(60), async (_req: Request, res: Response) => {
+app.get('/api/goods', setPublicCache(60), async (req: Request, res: Response) => {
     try {
-        const goods = await getAllProductsFull();
+        const goods = await getAllProductsFull(includeHiddenProducts(req));
         res.json(goods);
     } catch (error) {
         res.status(500).json({ message: 'Ошибка при получении товаров' });
@@ -132,8 +133,8 @@ app.get('/api/goods', setPublicCache(60), async (_req: Request, res: Response) =
 
 app.get('/api/goods/:id', setPublicCache(60), async (req: Request, res: Response) => {
     try {
-        const id = decodeURIComponent(String(req.params.id));
-        const data = await getProductById(id);
+        const id = productIdParam(req);
+        const data = await getProductById(id, includeHiddenProducts(req));
         if (!data) {
             return res.status(404).json({ message: 'Товар не найден' });
         }
@@ -164,36 +165,42 @@ app.patch('/api/goods/reorder', requireAdmin, async (req: Request, res: Response
 
 app.post('/api/goods', requireAdmin, async (req: Request, res: Response) => {
     try {
-        const newProduct = new Product(req.body);
-        const savedProduct = await newProduct.save();
+        const savedProduct = await createProductFromColors(req.body);
         invalidateProductCache();
-        res.status(201).json(savedProduct);
+        res.status(201).json(toDetailDto(savedProduct as unknown as Record<string, unknown>));
     } catch (error: any) {
-        res.status(400).json({ message: 'Ошибка при создании товара', error: error.message });
+        const message = error instanceof ProductWriteError
+            ? error.message
+            : 'Ошибка при создании товара';
+        res.status(400).json({ message, error: error.message });
     }
 });
 
+function productIdParam(req: Request): string {
+    return decodeURIComponent(String(req.params.id ?? ''));
+}
+
 app.patch('/api/goods/:id', requireAdmin, async (req: Request, res: Response) => {
     try {
-        const updatedProduct = await Product.findOneAndUpdate(
-            { id: req.params.id },
-            req.body,
-            { new: true },
-        );
+        const updatedProduct = await updateProductFromColors(productIdParam(req), req.body);
         if (!updatedProduct) return res.status(404).json({ message: 'Товар не найден' });
         invalidateProductCache();
-        res.json(updatedProduct);
-    } catch (error) {
-        res.status(400).json({ message: 'Ошибка при обновлении', error });
+        res.json(toDetailDto(updatedProduct as unknown as Record<string, unknown>));
+    } catch (error: any) {
+        const message = error instanceof ProductWriteError
+            ? error.message
+            : 'Ошибка при обновлении';
+        res.status(400).json({ message, error: error.message });
     }
 });
 
 app.delete('/api/goods/:id', requireAdmin, async (req: Request, res: Response) => {
     try {
-        const deletedProduct = await Product.findOneAndDelete({ id: req.params.id });
+        const id = productIdParam(req);
+        const deletedProduct = await Product.findOneAndDelete({ id });
         if (!deletedProduct) return res.status(404).json({ message: 'Товар не найден' });
         invalidateProductCache();
-        res.json({ message: 'Товар успешно удален', id: req.params.id });
+        res.json({ message: 'Товар успешно удален', id });
     } catch (error) {
         res.status(500).json({ message: 'Ошибка при удалении', error });
     }
@@ -209,6 +216,18 @@ app.post('/api/uploads', requireAdmin, upload.single('file'), async (req: Reques
         res.status(201).json(variants);
     } catch (error: any) {
         res.status(500).json({ message: 'Ошибка загрузки изображения', error: error.message });
+    }
+});
+
+app.delete('/api/uploads/:id', requireAdmin, async (req: Request, res: Response) => {
+    try {
+        const id = await deleteStoredImage(decodeURIComponent(String(req.params.id)));
+        res.json({ message: 'Изображение удалено', id });
+    } catch (error: any) {
+        if (error instanceof UploadError) {
+            return res.status(error.status).json({ message: error.message });
+        }
+        res.status(500).json({ message: 'Ошибка при удалении изображения', error: error.message });
     }
 });
 

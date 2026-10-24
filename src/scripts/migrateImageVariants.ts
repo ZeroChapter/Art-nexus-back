@@ -27,7 +27,12 @@ async function migrateProductImages() {
     const products = await Product.find().lean();
 
     for (const product of products) {
-        const image = product.image ?? [];
+        const legacy = product as unknown as {
+            id: string;
+            image?: string[][];
+            imageVariants?: Array<Array<{ full?: string; card?: string; thumb?: string } | undefined>>;
+        };
+        const image = legacy.image ?? [];
         const imageVariants: Array<Array<{ thumb: string; card: string; full: string }>> = [];
         let changed = false;
 
@@ -39,7 +44,7 @@ async function migrateProductImages() {
                 const url = row[colIndex];
                 if (!url || !/^https?:\/\//i.test(url)) continue;
 
-                const existing = product.imageVariants?.[rowIndex]?.[colIndex];
+                const existing = legacy.imageVariants?.[rowIndex]?.[colIndex];
                 if (existing?.full) continue;
 
                 const buffer = await downloadImage(url);

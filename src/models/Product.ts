@@ -28,8 +28,9 @@ export interface IProduct extends Document {
     id: string;
     name: string;
     coast: number;
-    image: string[][];
-    imageVariants?: ImageVariants[][];
+    saleCoast?: number | null;
+    image: string[];
+    imageVariants?: ImageVariants[];
     size: { name: string; inStore: string }[];
     isNew: boolean;
     compound: string[];
@@ -40,7 +41,8 @@ export interface IProduct extends Document {
         inStore: string;
         imageIndex: string;
     }[];
-    description: string[];
+    description: string;
+    isVisible: boolean;
     order: number;
 }
 
@@ -48,12 +50,13 @@ const productSchema = new Schema({
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true },
     coast: { type: Number, required: true },
-    image: [[String]],
-    imageVariants: [[{
+    saleCoast: { type: Number, default: null },
+    image: [String],
+    imageVariants: [{
         thumb: String,
         card: String,
         full: String
-    }]],
+    }],
     size: [{
         name: String,
         inStore: String
@@ -67,7 +70,8 @@ const productSchema = new Schema({
         inStore: String,
         imageIndex: String
     }],
-    description: {type: String},
+    description: { type: String },
+    isVisible: { type: Boolean, default: true },
     order: { type: Number, default: 0 }
 });
 
