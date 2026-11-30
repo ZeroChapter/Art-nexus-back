@@ -20,7 +20,7 @@ import {
     UploadError,
 } from './services/uploadService.js';
 import { submitOrder, startPendingOrderRetryWorker } from './services/orderService.js';
-import { isTelegramProxyConfigured } from './services/telegramService.js';
+import { isEmailConfigured } from './services/emailService.js';
 import { setPublicCache, setImmutableCache } from './middleware/cacheHeaders.js';
 import { isAdminRequest, requireAdmin } from './middleware/requireAdmin.js';
 import { getCached, setCached, CACHE_TTL_MS, invalidateCache } from './utils/memoryCache.js';
@@ -39,12 +39,10 @@ if (!process.env.ADMIN_API_KEY) {
     console.warn('⚠️  ADMIN_API_KEY is not set — mutating API routes are disabled');
 }
 if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) {
-    console.warn('⚠️  TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set — POST /api/orders will fail');
+    console.warn('⚠️  TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set — Telegram notifications will be queued');
 }
-if (isTelegramProxyConfigured()) {
-    console.log('🔌 Telegram proxy enabled (TELEGRAM_PROXY_URL)');
-} else {
-    console.warn('⚠️  TELEGRAM_PROXY_URL not set — Telegram may be unreachable from this host');
+if (!isEmailConfigured()) {
+    console.warn('⚠️  SMTP_USER / SMTP_PASS not set — email notifications will be queued');
 }
 const CAROUSEL_CACHE_KEY = 'carousel:slides';
 
@@ -79,13 +77,15 @@ app.post('/api/orders', async (req: Request, res: Response) => {
         const result = await submitOrder(req.body);
 
         if (result.status === 'sent') {
-            return res.status(201).json({ message: 'Заказ успешно отправлен в Telegram' });
+            return res.status(201).json({ message: 'Заказ успешно отправлен менеджеру' });
         }
 
         return res.status(201).json({
             message: 'Заказ принят и будет отправлен менеджеру при восстановлении связи',
             queued: true,
             id: result.id,
+            telegramSent: result.telegramSent,
+            emailSent: result.emailSent,
         });
     } catch (error: any) {
         console.error('❌ Order Error:', error.message);

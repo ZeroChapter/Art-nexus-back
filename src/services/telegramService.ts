@@ -1,51 +1,11 @@
 import axios, { AxiosRequestConfig } from 'axios';
-import { HttpsProxyAgent } from 'https-proxy-agent';
-import { SocksProxyAgent } from 'socks-proxy-agent';
 import type { IPendingOrderPayload } from '../models/PendingOrder.js';
 
-type ProxyAgent = HttpsProxyAgent<string> | SocksProxyAgent;
-
-let cachedProxyUrl: string | undefined;
-let cachedAgent: ProxyAgent | undefined;
-
-function getTelegramProxyAgent(): ProxyAgent | undefined {
-    const proxyUrl = process.env.TELEGRAM_PROXY_URL?.trim();
-    if (!proxyUrl) {
-        cachedProxyUrl = undefined;
-        cachedAgent = undefined;
-        return undefined;
-    }
-
-    if (proxyUrl === cachedProxyUrl && cachedAgent) {
-        return cachedAgent;
-    }
-
-    const agent = proxyUrl.startsWith('socks')
-        ? new SocksProxyAgent(proxyUrl)
-        : new HttpsProxyAgent(proxyUrl);
-
-    cachedProxyUrl = proxyUrl;
-    cachedAgent = agent;
-    return agent;
-}
-
 function getAxiosConfig(): AxiosRequestConfig {
-    const agent = getTelegramProxyAgent();
     const timeout = Number(process.env.TELEGRAM_TIMEOUT_MS) || 20000;
-
-    if (!agent) {
-        return { timeout };
-    }
-
-    return {
-        timeout,
-        httpAgent: agent,
-        httpsAgent: agent,
-        proxy: false,
-    };
+    return { timeout, proxy: false };
 }
-
-function buildOrderMessage(orderData: IPendingOrderPayload): string {
+export function buildOrderMessage(orderData: IPendingOrderPayload): string {
     const { items, totalPrice, customerName, phone, email, telegram, deliveryMethod } = orderData;
 
     const clean = (text: unknown) =>
@@ -143,8 +103,4 @@ export async function sendOrderToTelegram(orderData: IPendingOrderPayload): Prom
             throw err;
         }
     }
-}
-
-export function isTelegramProxyConfigured(): boolean {
-    return Boolean(process.env.TELEGRAM_PROXY_URL?.trim());
 }

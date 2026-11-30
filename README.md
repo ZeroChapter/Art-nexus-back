@@ -12,7 +12,7 @@ Express + MongoDB backend for the [Art Nexus](https://art-nexus.ru) clothing sto
 
 ```bash
 cp .env.example .env
-# Fill ADMIN_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+# Fill ADMIN_API_KEY, Telegram and SMTP settings
 
 npm install
 npm run dev
@@ -28,8 +28,11 @@ Server runs on `http://localhost:5000`.
 | `ADMIN_API_KEY` | **Yes (prod)** | Bearer token for mutating routes |
 | `TELEGRAM_BOT_TOKEN` | For orders | Telegram bot for new orders |
 | `TELEGRAM_CHAT_ID` | For orders | Chat to receive orders |
-| `TELEGRAM_PROXY_URL` | Recommended on blocked hosts | `socks5://` or `http://` proxy to reach Telegram |
-| `TELEGRAM_RETRY_INTERVAL_MS` | No | Retry queued orders (default `60000`) |
+| `SMTP_USER` | For orders | SMTP login (Gmail address) |
+| `SMTP_PASS` | For orders | Gmail App Password |
+| `SMTP_HOST` / `SMTP_PORT` | No | Default: `smtp.gmail.com:465` |
+| `ORDER_EMAIL_TO` | No | Order recipient (default `art.nexus.russia@gmail.com`) |
+| `ORDER_RETRY_INTERVAL_MS` | No | Retry incomplete deliveries (default `60000`) |
 | `TELEGRAM_TIMEOUT_MS` | No | Telegram HTTP timeout (default `20000`) |
 | `PORT` | No | Default `5000` |
 | `CACHE_TTL_MS` | No | Product cache TTL (default 1h) |

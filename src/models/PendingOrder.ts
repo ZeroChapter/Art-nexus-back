@@ -12,6 +12,8 @@ export interface IPendingOrderPayload {
 
 export interface IPendingOrder extends IPendingOrderPayload, Document {
     attempts: number;
+    telegramSent: boolean;
+    emailSent: boolean;
     lastError?: string;
     createdAt: Date;
     updatedAt: Date;
@@ -27,6 +29,8 @@ const pendingOrderSchema = new Schema<IPendingOrder>(
         telegram: { type: String, default: '' },
         deliveryMethod: { type: String, default: '' },
         attempts: { type: Number, default: 0 },
+        telegramSent: { type: Boolean, default: false },
+        emailSent: { type: Boolean, default: false },
         lastError: { type: String, default: '' },
     },
     { timestamps: true }
