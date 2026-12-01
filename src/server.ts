@@ -21,6 +21,7 @@ import {
 } from './services/uploadService.js';
 import { submitOrder, startPendingOrderRetryWorker } from './services/orderService.js';
 import { isEmailConfigured } from './services/emailService.js';
+import { isTelegramConfigured } from './services/telegramService.js';
 import { setPublicCache, setImmutableCache } from './middleware/cacheHeaders.js';
 import { isAdminRequest, requireAdmin } from './middleware/requireAdmin.js';
 import { getCached, setCached, CACHE_TTL_MS, invalidateCache } from './utils/memoryCache.js';
@@ -38,8 +39,8 @@ const MONGO_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/art-nexu
 if (!process.env.ADMIN_API_KEY) {
     console.warn('⚠️  ADMIN_API_KEY is not set — mutating API routes are disabled');
 }
-if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) {
-    console.warn('⚠️  TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set — Telegram notifications will be queued');
+if (!isTelegramConfigured()) {
+    console.warn('⚠️  Telegram credentials or gateway not configured — notifications will be queued');
 }
 if (!isEmailConfigured()) {
     console.warn('⚠️  SMTP_USER / SMTP_PASS not set — email notifications will be queued');

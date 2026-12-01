@@ -5,6 +5,40 @@ function getAxiosConfig(): AxiosRequestConfig {
     const timeout = Number(process.env.TELEGRAM_TIMEOUT_MS) || 20000;
     return { timeout, proxy: false };
 }
+
+function getTelegramTransport(): {
+    url: string;
+    chatId?: string;
+    headers?: Record<string, string>;
+} {
+    const gatewayUrl = process.env.TELEGRAM_GATEWAY_URL?.trim();
+    if (gatewayUrl) {
+        const gatewaySecret = process.env.TELEGRAM_GATEWAY_SECRET?.trim();
+        if (!gatewaySecret) {
+            const error: any = new Error('TELEGRAM_GATEWAY_SECRET is not configured');
+            error.code = 'TELEGRAM_NOT_CONFIGURED';
+            throw error;
+        }
+
+        return {
+            url: gatewayUrl,
+            headers: { Authorization: `Bearer ${gatewaySecret}` },
+        };
+    }
+
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+    if (!token || !chatId) {
+        const error: any = new Error('TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured');
+        error.code = 'TELEGRAM_NOT_CONFIGURED';
+        throw error;
+    }
+
+    return {
+        url: `https://api.telegram.org/bot${token}/sendMessage`,
+        chatId,
+    };
+}
 export function buildOrderMessage(orderData: IPendingOrderPayload): string {
     const { items, totalPrice, customerName, phone, email, telegram, deliveryMethod } = orderData;
 
@@ -63,22 +97,16 @@ export function validateOrderPayload(orderData: any): IPendingOrderPayload {
 }
 
 export async function sendOrderToTelegram(orderData: IPendingOrderPayload): Promise<void> {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-
-    if (!token || !chatId) {
-        const err: any = new Error('TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured');
-        err.code = 'TELEGRAM_NOT_CONFIGURED';
-        throw err;
-    }
-
     const message = buildOrderMessage(orderData);
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
-    const payload = { chat_id: chatId, text: message };
-    const config = getAxiosConfig();
+    const transport = getTelegramTransport();
+    const payload = {
+        ...(transport.chatId ? { chat_id: transport.chatId } : {}),
+        text: message,
+    };
+    const config = { ...getAxiosConfig(), headers: transport.headers };
 
     try {
-        await axios.post(url, { ...payload, parse_mode: 'Markdown' }, config);
+        await axios.post(transport.url, { ...payload, parse_mode: 'Markdown' }, config);
     } catch (markdownError: any) {
         if (markdownError.response) {
             console.error('Telegram Markdown Error:', markdownError.response.data);
@@ -87,7 +115,7 @@ export async function sendOrderToTelegram(orderData: IPendingOrderPayload): Prom
         }
 
         try {
-            await axios.post(url, payload, config);
+            await axios.post(transport.url, payload, config);
         } catch (error: any) {
             if (error.response) {
                 console.error('Telegram API Error Data:', error.response.data);
@@ -103,4 +131,16 @@ export async function sendOrderToTelegram(orderData: IPendingOrderPayload): Prom
             throw err;
         }
     }
+}
+
+export function isTelegramConfigured(): boolean {
+    const hasGateway = Boolean(
+        process.env.TELEGRAM_GATEWAY_URL?.trim()
+        && process.env.TELEGRAM_GATEWAY_SECRET?.trim()
+    );
+    const hasDirectCredentials = Boolean(
+        process.env.TELEGRAM_BOT_TOKEN?.trim()
+        && process.env.TELEGRAM_CHAT_ID?.trim()
+    );
+    return hasGateway || hasDirectCredentials;
 }

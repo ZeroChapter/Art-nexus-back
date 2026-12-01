@@ -28,6 +28,8 @@ Server runs on `http://localhost:5000`.
 | `ADMIN_API_KEY` | **Yes (prod)** | Bearer token for mutating routes |
 | `TELEGRAM_BOT_TOKEN` | For orders | Telegram bot for new orders |
 | `TELEGRAM_CHAT_ID` | For orders | Chat to receive orders |
+| `TELEGRAM_GATEWAY_URL` | No | Protected Cloudflare Worker URL when direct Telegram is blocked |
+| `TELEGRAM_GATEWAY_SECRET` | With gateway | Shared secret sent as a Bearer token |
 | `SMTP_USER` | For orders | SMTP login (Gmail address) |
 | `SMTP_PASS` | For orders | Gmail App Password |
 | `SMTP_HOST` / `SMTP_PORT` | No | Default: `smtp.gmail.com:465` |
@@ -77,3 +79,11 @@ npm run dev      # development with watch
 npm run build    # compile to dist/
 npm run start    # run compiled server
 ```
+
+## Telegram gateway
+
+When the backend host cannot reach `api.telegram.org`, deploy
+`cloudflare/telegram-gateway.js` as a Cloudflare Worker. Add
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `GATEWAY_SECRET` as encrypted
+Worker secrets. Set the Worker URL and the same shared secret in the backend as
+`TELEGRAM_GATEWAY_URL` and `TELEGRAM_GATEWAY_SECRET`.
